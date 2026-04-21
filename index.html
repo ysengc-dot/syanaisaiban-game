@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>社内裁判</title>
+<meta name="description" content="職場で起こるすれ違いを題材にした逆転裁判風ゲーム">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ===== リセット ===== */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100%;
+  background: #000;
+  overflow: hidden;
+  font-family: 'Shippori Mincho', 'Yu Mincho', 'YuMincho', 'Hiragino Mincho ProN', 'MS PMincho', serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* ===== ゲームコンテナ ===== */
+#game-wrapper {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+#game-container {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 1600px; height: 1143px;
+  overflow: hidden;
+  transform-origin: center center;
+  cursor: pointer;
+}
+
+/* ===== 背景 ===== */
+#bg-image {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  object-fit: cover;
+  display: none;
+  z-index: 1;
+}
+
+/* ===== 暗転オーバーレイ ===== */
+#fade-overlay {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 50;
+  transition: opacity 0.8s ease;
+}
+#fade-overlay.active { opacity: 1; }
+
+/* ===== 会話ボックス（フルサイズ画像として配置） ===== */
+#dialogue-box {
+  position: absolute;
+  top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  display: none;
+  z-index: 30;
+  pointer-events: none;
+}
+
+#dialogue-bg {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  display: block;
+}
+
+/* 話者名エリア（青タグ中央） */
+#speaker-name {
+  position: absolute;
+  left: 67px;
+  top: 800px;
+  width: 373px;
+  height: 59px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+/* セリフ本文エリア */
+#dialogue-text {
+  position: absolute;
+  left: 117px;
+  top: 874px;
+  width: 1367px;
+  height: 172px;
+  color: #fff;
+  font-size: 43px;
+  font-weight: 500;
+  line-height: 1.75;
+  word-break: break-all;
+  overflow-wrap: break-word;
+  z-index: 2;
+}
+
+/* ▼マーカー */
+#advance-marker {
+  position: absolute;
+  top: 1016px;
+  right: 109px;
+  display: none;
+  z-index: 3;
+  animation: blink 1s infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+#advance-marker::after {
+  content: '▼';
+  color: #fff;
+  font-size: 25px;
+}
+
+/* ===== 揺れアニメーション ===== */
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-3px, -2px); }
+  20% { transform: translate(3px, 1px); }
+  30% { transform: translate(-2px, 3px); }
+  40% { transform: translate(2px, -2px); }
+  50% { transform: translate(-3px, 1px); }
+  60% { transform: translate(3px, -1px); }
+  70% { transform: translate(-1px, 3px); }
+  80% { transform: translate(2px, -3px); }
+  90% { transform: translate(-2px, 2px); }
+}
+.shake { animation: shake 0.4s infinite; }
+
+/* ===== 選択肢レイヤー ===== */
+#choice-layer {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.choice-btn-wrapper {
+  position: relative;
+  display: inline-block;
+  cursor: pointer;
+  pointer-events: auto;
+  margin: 20px 0;
+  transition: transform 0.12s ease;
+}
+.choice-btn-wrapper:hover {
+  transform: scale(1.02);
+}
+
+/* 選択時の黄色い強調枠：sentakuboxの一回り外側の細い四角 */
+.choice-highlight {
+  position: absolute;
+  top: -4px;
+  left: -6px;
+  right: -6px;
+  bottom: -4px;
+  border: 3px solid #f0c800;
+  border-radius: 0;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.choice-btn-wrapper:hover .choice-highlight,
+.choice-btn-wrapper:active .choice-highlight {
+  opacity: 1;
+}
+
+.choice-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.choice-btn img {
+  width: 707px;
+  height: 72px;
+  display: block;
+}
+.choice-btn-text {
+  position: absolute;
+  top: 0; left: 0; width: 100%; height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  font-family: 'Shippori Mincho', 'Yu Mincho', serif;
+}
+
+/* ===== 中央テキスト ===== */
+#center-text {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: 50px;
+  font-weight: 700;
+  text-align: center;
+  z-index: 55;
+  display: none;
+  white-space: nowrap;
+}
+
+/* ===== カットイン ===== */
+#cutin-image {
+  position: absolute;
+  top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  object-fit: contain;
+  z-index: 55;
+  display: none;
+}
+
+/* ===== シーン0：開始画面 ===== */
+#boot-screen {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  cursor: pointer;
+}
+#boot-bg {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  object-fit: cover;
+  z-index: 0;
+}
+#boot-logo {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+#boot-logo:hover {
+  transform: scale(1.03);
+}
+
+/* ===== オープニング画面 ===== */
+#op-screen {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+#op-bg {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  object-fit: cover;
+  z-index: 0;
+}
+#op-logo {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  margin-bottom: 50px;
+  margin-top: -80px;
+}
+#start-btn { position: relative; z-index: 1; }
+
+/* ===== エンディング画面 ===== */
+#end-screen {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 1143px;
+  background: #000;
+  display: none;
+  z-index: 60;
+  cursor: pointer;
+}
+#end-text {
+  position: absolute;
+  bottom: 78px; right: 94px;
+  color: #fff;
+  font-size: 44px;
+  font-weight: 700;
+}
+
+/* ===== ローディング画面 ===== */
+#loading-screen {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: #000;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  z-index: 9999;
+  color: #fff;
+  font-size: 28px;
+}
+#loading-bar-wrap {
+  width: 80vw; max-width: 400px; height: 12px;
+  background: #333;
+  border-radius: 6px;
+  margin-top: 20px;
+  overflow: hidden;
+}
+#loading-bar {
+  width: 0%; height: 100%;
+  background: linear-gradient(90deg, #2489ba, #4cc9f0);
+  border-radius: 6px;
+  transition: width 0.2s ease;
+}
+</style>
+</head>
+<body>
+
+<!-- ローディング -->
+<div id="loading-screen">
+  <div>Loading...</div>
+  <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+</div>
+
+<!-- ゲーム本体 -->
+<div id="game-wrapper">
+  <div id="game-container">
+
+    <!-- 背景 z:1 -->
+    <img id="bg-image" src="" alt="">
+    <img id="bg-anim" src="" alt="" style="position:absolute; top:0; left:0; width:1600px; height:1143px; object-fit:cover; display:none; z-index:2;">
+
+    <!-- 会話UI z:30 -->
+    <div id="dialogue-box">
+      <img id="dialogue-bg" src="material/kaiwabox.webp" alt="">
+      <div id="speaker-name"></div>
+      <div id="dialogue-text"></div>
+      <div id="advance-marker"></div>
+    </div>
+
+    <!-- 中央テキスト z:35 -->
+    <div id="center-text"></div>
+
+    <!-- 選択肢 z:40 -->
+    <div id="choice-layer"></div>
+
+    <!-- カットイン z:55 -->
+    <img id="cutin-image" src="" alt="">
+
+    <!-- 暗転 z:50 -->
+    <div id="fade-overlay"></div>
+
+    <!-- シーン0 z:60 -->
+    <div id="boot-screen">
+      <img id="boot-bg" src="material/opbg.webp" alt="">
+      <img id="boot-logo" src="material/mainlogo.webp" alt="社内裁判">
+    </div>
+
+    <!-- OP z:60 -->
+    <div id="op-screen">
+      <img id="op-bg" src="material/opbg.webp" alt="">
+      <img id="op-logo" src="material/mainlogo.webp" alt="社内裁判">
+      <div class="choice-btn-wrapper" id="start-btn">
+        <div class="choice-highlight"></div>
+        <div class="choice-btn">
+          <img src="material/sentakubox.webp" alt="">
+          <div class="choice-btn-text">はじめる</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- エンディング z:60 -->
+    <div id="end-screen">
+      <div id="end-text">おわり</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// =====================================================
+//  定数・アセット定義
+// =====================================================
+const ASSET = 'material/';
+
+const IMG_LIST = [
+  'opbg.webp','mainlogo.webp','sentakubox.webp','kaiwabox.webp',
+  'tanakass01g.gif','asahi01_1ang.gif','asahi01_1ang.gif','asahi01_angup.webp',
+  'asahi03.webp','asahi04.webp',
+  'asahi_rock.gif','asahi_rock2.webp','asahi_broken.gif',
+  'noushi01g.gif','noushi01_ang.webp','noushi01_angup.webp',
+  'noushi03.webp','noushi04.webp',
+  'noushi_rock.gif','noushi_rock2.webp','noushi_broken.gif',
+  '03logo.webp','kizuchi.webp'
+];
+const SND_LIST = [
+  'se_choice.mp3','se_serifu.mp3','se_sogo_n.mp3','se_sogo_a.mp3','se_kizuchi.mp3',
+  'se_rock.mp3','se_broken.mp3',
+  'bgm_op.mp3','bgm_ziken01.mp3','bgm_ziken02.mp3',
+  'bgm_saiban01.mp3','bgm_saiban02.mp3','bgm_think.mp3','bgm_ed.mp3'
+];
+
+// =====================================================
+//  グローバル状態
+// =====================================================
+let curBGM = null, curBGMKey = '';
+let curScene = 0, evtIdx = 0;
+// テキスト状態: 'idle' | 'typing' | 'done'
+let textState = 'idle';
+let typTimer = null;
+let curSegs = [], charIdx = 0, totalCh = 0;
+let segSpans = [];
+
+// 思考整理パート
+let thinkState = null;        // { options, nextScene }
+let thinkDlgCb = null;        // 思考中セリフのnext callback
+let inThinkDlg = false;
+
+// 中央テキスト
+let centerCb = null;           // 中央テキストのクリックcallback
+
+// =====================================================
+//  DOM参照
+// =====================================================
+const el = id => document.getElementById(id);
+const $gc      = el('game-container');
+const $bg      = el('bg-image');
+const $bgAnim  = el('bg-anim');
+const $dlgBox  = el('dialogue-box');
+const $spkName = el('speaker-name');
+const $dlgText = el('dialogue-text');
+const $marker  = el('advance-marker');
+const $ctrText = el('center-text');
+const $chLayer = el('choice-layer');
+const $fade    = el('fade-overlay');
+const $cutin   = el('cutin-image');
+const $boot    = el('boot-screen');
+const $op      = el('op-screen');
+const $end     = el('end-screen');
+
+// =====================================================
+//  プリロード
+// =====================================================
+function preload() {
+  return new Promise(done => {
+    const total = IMG_LIST.length + SND_LIST.length;
+    let n = 0;
+    let finished = false;
+    const bar = el('loading-bar');
+    const tick = () => {
+      if(finished) return;
+      n++;
+      bar.style.width = (n/total*100)+'%';
+      if(n >= total){ finished = true; setTimeout(done, 300); }
+    };
+    // 画像: onload/onerrorで完了
+    IMG_LIST.forEach(f => { const i=new Image(); i.onload = tick; i.onerror = (e) => { console.error('Image Load Error:', ASSET+f); tick(); }; i.src=ASSET+f; });
+    // 音声: canplaythrough/loadeddata + 個別タイムアウト3秒
+    SND_LIST.forEach(f => {
+      let done2 = false;
+      const t = () => { if(done2) return; done2=true; tick(); };
+      const a = new Audio();
+      a.preload = 'auto';
+      a.addEventListener('canplaythrough', t, {once:true});
+      a.addEventListener('loadeddata', t, {once:true});
+      a.addEventListener('error', (e) => { console.error('Audio Load Error:', ASSET+f); t(); }, {once:true});
+      a.src = ASSET + f;
+      setTimeout(t, 3000); // 3秒でタイムアウト
+    });
+    // 全体の安全タイムアウト 10秒
+    setTimeout(() => { if(!finished){ finished=true; bar.style.width='100%'; setTimeout(done,300); } }, 10000);
+  });
+}
+
+// =====================================================
+//  音声
+// =====================================================
+function playSE(k,vol){try{const a=new Audio(ASSET+k);a.volume=Math.min(vol||1,1);a.play().catch(()=>{});}catch(e){}}
+
+// se_choice専用（多重再生防止）
+let _seChoice = null;
+function playChoiceSE(){
+  try{
+    if(!_seChoice){ _seChoice = new Audio(ASSET+'se_choice.mp3'); }
+    _seChoice.currentTime = 0;
+    _seChoice.volume = 1;
+    _seChoice.play().catch(()=>{});
+  }catch(e){}
+}
+
+// タイプ音専用（使い回し + 間引き）
+let _seTypo = null;
+let _typoLast = 0;
+const TYPO_INTERVAL = 90; // msこの間隔未満はスキップ
+function playTypoSE(){
+  const now = performance.now();
+  if(now - _typoLast < TYPO_INTERVAL) return;
+  _typoLast = now;
+  try{
+    if(!_seTypo){ _seTypo = new Audio(ASSET+'se_serifu.mp3'); }
+    _seTypo.currentTime = 0;
+    _seTypo.volume = 0.8;
+    _seTypo.play().catch(()=>{});
+  }catch(e){}
+}
+
+function playBGM(k,loop){
+  if(curBGMKey===k && curBGM && !curBGM.paused) return;
+  stopBGM();
+  try{ curBGM=new Audio(ASSET+k); curBGM.loop=!!loop; curBGM.volume=0.7; curBGM.play().catch(()=>{}); curBGMKey=k; }catch(e){}
+}
+function stopBGM(){
+  if(curBGM){try{curBGM.pause();curBGM.currentTime=0;}catch(e){} curBGM=null;curBGMKey='';}
+}
+function fadeOutBGM(ms){
+  ms=ms||1500;
+  return new Promise(r=>{
+    if(!curBGM){r();return;}
+    const b=curBGM,sv=b.volume; let s=0; const n=30,iv=ms/n;
+    const t=setInterval(()=>{s++;try{b.volume=Math.max(0,sv*(1-s/n));}catch(e){}
+      if(s>=n){clearInterval(t);try{b.pause();b.currentTime=0;}catch(e){} curBGM=null;curBGMKey='';r();}
+    },iv);
+  });
+}
+
+// =====================================================
+//  画面ユーティリティ
+// =====================================================
+function resize(){
+  const s = Math.min(innerWidth/1600, innerHeight/1143);
+  $gc.style.transform = 'translate(-50%, -50%) scale('+s+')';
+}
+function setBG(src){
+  if(src){$bg.src=ASSET+src;$bg.style.display='block';}
+  else{$bg.style.display='none';$bg.removeAttribute('src');}
+}
+function showDlg(){$dlgBox.style.display='block';}
+function hideDlg(){
+  $dlgBox.style.display='none';
+  $spkName.textContent='';
+  $dlgText.innerHTML='';
+  $dlgText.classList.remove('shake');
+  $marker.style.display='none';
+  textState='idle';
+}
+function showFade(){return new Promise(r=>{$fade.classList.add('active');setTimeout(r,900);});}
+function hideFade(){return new Promise(r=>{$fade.classList.remove('active');setTimeout(r,900);});}
+
+// =====================================================
+//  テキスト表示エンジン
+// =====================================================
+function typeText(segments, doShake){
+  clearType();
+  $dlgText.innerHTML = '';
+  $dlgText.classList.remove('shake');
+  $marker.style.display = 'none';
+  textState = 'typing';
+  curSegs = segments;
+  totalCh = segments.reduce((s,seg)=>s+seg.text.length, 0);
+  charIdx = 0;
+  segSpans = [];
+
+  segments.forEach((seg,i) => {
+    const sp = document.createElement('span');
+    sp.style.color = seg.color || '#fff';
+    sp.dataset.si = String(i);
+    $dlgText.appendChild(sp);
+    segSpans.push({ sp, text: seg.text });
+  });
+
+  if(doShake) $dlgText.classList.add('shake');
+
+  function next(){
+    if(charIdx >= totalCh){ finishType(); return; }
+    let c=0;
+    for(let i=0;i<segSpans.length;i++){
+      if(c + segSpans[i].text.length > charIdx){
+        segSpans[i].sp.textContent = segSpans[i].text.substring(0, charIdx-c+1);
+        break;
+      }
+      c += segSpans[i].text.length;
+    }
+    charIdx++;
+    playTypoSE();
+    typTimer = setTimeout(next, 50);
+  }
+  next();
+}
+
+function finishType(){
+  clearType();
+  // 全文表示保証
+  segSpans.forEach((s,i)=>{ s.sp.textContent = curSegs[i].text; });
+  textState = 'done';
+  $marker.style.display = 'block';
+}
+
+function skipType(){
+  clearType();
+  segSpans.forEach((s,i)=>{ s.sp.textContent = curSegs[i].text; });
+  textState = 'done';
+  $marker.style.display = 'block';
+}
+
+function clearType(){ if(typTimer){clearTimeout(typTimer);typTimer=null;} }
+
+// 中央テキストタイポ
+function typeCenterText(text){
+  return new Promise(resolve => {
+    $ctrText.style.display='block';
+    $ctrText.textContent='';
+    let i=0, typing=true, tmr;
+
+    centerCb = function(){
+      if(typing){
+        // タイプ中→全文即時表示
+        clearTimeout(tmr);
+        $ctrText.textContent = text;
+        typing = false;
+      } else {
+        // 全文表示済→次へ
+        centerCb = null;
+        $ctrText.style.display='none';
+        resolve();
+      }
+    };
+
+    function next(){
+      if(i>=text.length){ typing=false; return; }
+      $ctrText.textContent += text[i];
+      playTypoSE();
+      i++;
+      tmr = setTimeout(next, 120);
+    }
+    next();
+  });
+}
+
+// =====================================================
+//  選択肢
+// =====================================================
+function showChoices(opts, onSel){
+  $chLayer.innerHTML='';
+  $chLayer.style.display='flex';
+  $chLayer.style.pointerEvents='auto';
+  opts.forEach((o,i)=>{
+    const wrap = document.createElement('div');
+    wrap.className='choice-btn-wrapper';
+    const hl = document.createElement('div');
+    hl.className='choice-highlight';
+    wrap.appendChild(hl);
+    const btn = document.createElement('div');
+    btn.className='choice-btn';
+    const img = document.createElement('img');
+    img.src = ASSET+'sentakubox.webp';
+    btn.appendChild(img);
+    const txt = document.createElement('div');
+    txt.className='choice-btn-text';
+    txt.textContent = o.label;
+    btn.appendChild(txt);
+    wrap.appendChild(btn);
+    wrap.addEventListener('click', e=>{
+      e.stopPropagation();
+      playChoiceSE();
+      setTimeout(() => onSel(i,o), 200);
+    });
+    $chLayer.appendChild(wrap);
+  });
+}
+function hideChoices(){
+  $chLayer.innerHTML='';
+  $chLayer.style.display='none';
+  $chLayer.style.pointerEvents='none';
+}
+
+// =====================================================
+//  話者名フォント調整
+// =====================================================
+function adjName(name){
+  if(name.length>6){      $spkName.style.fontSize='33px'; $spkName.style.letterSpacing='0px';}
+  else if(name.length>4){ $spkName.style.fontSize='30px'; $spkName.style.letterSpacing='1px';}
+  else{                   $spkName.style.fontSize='36px'; $spkName.style.letterSpacing='3px';}
+}
+
+// =====================================================
+//  カットイン
+// =====================================================
+function doCutin(img,se,delay,dur){
+  return new Promise(r=>{
+    setTimeout(()=>{
+      $cutin.src=ASSET+img; $cutin.style.display='block';
+      $cutin.classList.add('shake');
+      playSE(se, 1);
+      setTimeout(()=>{ $cutin.classList.remove('shake'); $cutin.style.display='none'; r(); }, dur);
+    }, delay);
+  });
+}
+
+// =====================================================
+//  シーンデータ
+// =====================================================
+const scenes = {
+
+  // ---------- シーン2: 回想 ----------
+  2: { events: [
+    { type:'bgm', key:'bgm_ziken01.mp3', loop:false },
+    { type:'bg', src:null },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'おっ、おつかれ～。'}] },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'そういえばさ、あさって締め切りの案件、どんなかんじ？'}] },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'うっす！お疲れ様です！！！'}] },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'ちゃんと進んでいます！！！', color:'#4da6ff'}], shake:true },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'おー。それじゃ、引き続き頼むわ～。'}] },
+    { type:'fadeOut' },
+    { type:'hideDlg' },
+    { type:'center', text:'締め切り当日…' },
+    { type:'bgm', key:'bgm_ziken02.mp3', loop:false },
+    { type:'fadeIn' },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'あのっ、す、すみません！！！！'}], shake:true },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'例の今日締め切りの案件、終わりそうになくて・・・'}] },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'おい、なんで半分しか終わってないんだ！！！！', color:'#ff4d4d'}], shake:true },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'ちゃんと進んでいるって言っただろ！！！！', color:'#4da6ff'}], shake:true },
+    { type:'fadeBGM' },
+    { type:'fadeOut' },
+    { type:'hideDlg' },
+    { type:'bg', src:'kizuchi.webp' },
+    { type:'fadeIn' },
+    { type:'se', key:'se_kizuchi.mp3' },
+    { type:'wait', ms:2000 },
+    { type:'goto', sc:3 }
+  ]},
+
+  // ---------- シーン3: 開廷・アサヒの意見 ----------
+  3: { events: [
+    { type:'bg', src:'tanakass01g.gif' },
+    { type:'bgm', key:'bgm_saiban01.mp3', loop:true },
+    { type:'fadeIn' },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'それでは社内裁判を開廷します。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'まずは、アサヒさんの意見からお聞きします。'}] },
+    { type:'bg', src:'asahi01_1ang.gif' },
+    { type:'dlg', sp:'アサヒ', seg:[
+      {text:'進捗は'},
+      {text:'余裕をもって２日前', color:'#ff4d4d'},
+      {text:'に確認していました。'}
+    ]},
+    { type:'dlg', sp:'アサヒ', seg:[{text:'ノウシからは"ちゃんと進んでいる"と言われたのに・・・'}] },
+    { type:'dlg', sp:'アサヒ', seg:[
+      {text:'蓋を開けてみれば・・・'},
+      {text:'完全に嘘をつかれていた。許せない。'}
+    ], shake:true },
+    { type:'bg', src:'noushi01_ang.webp' },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'・・・。'}] },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'（そんな意味で言ったわけじゃないのに・・・！）'}] },
+    { type:'bg', src:'noushi01_angup.webp' },
+    { type:'dlg', sp:'ノウシ', seg:[
+      {text:'モォォォォォォォォォォ！！！', color:'#ff4d4d'}
+    ], shake:true },
+    { type:'goto', sc:4 }
+  ]},
+
+  // ---------- シーン4: ノウシの心理錠解除 ----------
+  4: { events: [
+    { type:'hideDlg' },
+    { type:'rockAnim', gif:'noushi_rock.gif', se:'se_rock.mp3', still:'noushi_rock2.webp' },
+    { type:'bgm', key:'bgm_think.mp3', loop:true },
+    { type:'dlg', sp:'', seg:[{text:'心理錠が解除されると、落ち着いて話せるかもしれない'}] },
+    { type:'dlg', sp:'', seg:[{text:'思考を整理していこう'}] },
+    { type:'think', brokenGif:'noushi_broken.gif', brokenSe:'se_broken.mp3', opts:[
+      { label:'「ちゃんと進んでいる」の真意', dlgs:[
+        { sp:'ノウシ', seg:[
+          {text:'進行度合い', color:'#4da6ff'},
+          {text:'ではなく、'},
+          {text:'作業を進めている', color:'#4da6ff'},
+          {text:'という意味で言ったんだ・・・。'}
+        ]}
+      ]},
+      { label:'遅延の予測', dlgs:[
+        { sp:'ノウシ', seg:[
+          {text:'進みは遅かったけど、'},
+          {text:'頑張ればまだ間に合うと思っていた', color:'#ff4d4d'},
+          {text:'。'}
+        ]},
+        { sp:'ノウシ', seg:[
+          {text:'アサヒさんに'},
+          {text:'心配も迷惑もかけたくなかった', color:'#4da6ff'},
+          {text:'んだ・・・。'}
+        ]}
+      ]}
+    ], next:5 }
+  ]},
+
+  // ---------- シーン5: ノウシの反論 ----------
+  5: { events: [
+    { type:'fadeOut' },
+    { type:'hideDlg' },
+    { type:'bg', src:'noushi03.webp' },
+    { type:'fadeIn' },
+    { type:'cutin', img:'03logo.webp', se:'se_sogo_n.mp3', delay:300, dur:1500 },
+    { type:'bgm', key:'bgm_saiban02.mp3', loop:true },
+    { type:'dlg', sp:'ノウシ', seg:[
+      {text:'"ちゃんと進んでいる"というのは、'},
+      {text:'作業を進めている', color:'#ff4d4d'},
+      {text:'という意味でした！'}
+    ]},
+    { type:'dlg', sp:'ノウシ', seg:[
+      {text:'進みは遅くとも、納期に間に合うと思っていた！！', color:'#4da6ff'}
+    ]},
+    { type:'dlg', sp:'ノウシ', seg:[
+      {text:'私は・・・迷惑をかけたくないと思って頑張っていたのに・・・！！！'}
+    ], shake:true },
+    { type:'bg', src:'asahi04.webp' },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'・・・！'}] },
+    { type:'fadeBGM' },
+    { type:'hideDlg' },
+    { type:'goto', sc:6 }
+  ]},
+
+  // ---------- シーン6: ノウシの意見 ----------
+  6: { events: [
+    { type:'bg', src:'tanakass01g.gif' },
+    { type:'bgm', key:'bgm_saiban01.mp3', loop:true },
+    { type:'fadeIn' },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'では次に、ノウシさんの意見を聞かせてください。'}] },
+    { type:'bg', src:'noushi01g.gif' },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'案件をもらってから、作業はサボらず一生懸命進めていました。'}] },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'アサヒさんは忙しいから、一人で頑張っていたんです。'}] },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'それを、嘘だなんて・・・あまりに酷すぎます・・・！'}], shake:true },
+    { type:'bg', src:'asahi01_1ang.gif' },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'・・・。'}] },
+    { type:'dlg', sp:'アサヒ', seg:[{text:'（どうしてこんなことに・・・。）'}] },
+    { type:'bg', src:'asahi01_angup.webp' },
+    { type:'dlg', sp:'アサヒ', seg:[
+      {text:'決して・・・許すまじッ・・・！！！', color:'#ff4d4d'}
+    ], shake:true },
+    { type:'goto', sc:7 }
+  ]},
+
+  // ---------- シーン7: アサヒの思考整理 ----------
+  7: { events: [
+    { type:'hideDlg' },
+    { type:'rockAnim', gif:'asahi_rock.gif', se:'se_rock.mp3', still:'asahi_rock2.webp' },
+    { type:'bgm', key:'bgm_think.mp3', loop:true },
+    { type:'think', brokenGif:'asahi_broken.gif', brokenSe:'se_broken.mp3', opts:[
+      { label:'「ちゃんと進んでいる」の解釈', dlgs:[
+        { sp:'アサヒ', seg:[
+          {text:'二日前に確認したから、勝手に'},
+          {text:'８割くらいは進んでいる', color:'#4da6ff'},
+          {text:'状態だと思ってたな…。'}
+        ]}
+      ]},
+      { label:'報告の過信', dlgs:[
+        { sp:'アサヒ', seg:[
+          {text:'仕事を振ってからずっと詳細確認はしていなかったな…。'}
+        ]},
+        { sp:'アサヒ', seg:[
+          {text:'問題があれば連絡が来る', color:'#4da6ff'},
+          {text:'だろうと思っていた…。'}
+        ]}
+      ]}
+    ], next:8 }
+  ]},
+
+8: { events: [
+    { type:'fadeOut' },
+    { type:'hideDlg' },
+    { type:'bg', src:'asahi03.webp' },
+    { type:'fadeIn' },
+    { type:'cutin', img:'03logo.webp', se:'se_sogo_a.mp3', delay:300, dur:1500 },
+    { type:'bgm', key:'bgm_saiban02.mp3', loop:true },
+    { type:'dlg', sp:'アサヒ', seg:[
+      {text:'"ちゃんと"という表現では進捗は把握できません！'}
+    ]},
+    { type:'dlg', sp:'アサヒ', seg:[
+      {text:'状況が共有されなければ判断もフォローもできない！！！'}
+    ], shake:true },
+    { type:'bg', src:'noushi04.webp' },
+    { type:'dlg', sp:'ノウシ', seg:[{text:'・・・！'}] },
+    { type:'fadeBGM' },
+    { type:'fadeOut' },
+    { type:'hideDlg' },
+    { type:'bg', src:'kizuchi.webp' },
+    { type:'fadeIn' },
+    { type:'se', key:'se_kizuchi.mp3' },
+    { type:'wait', ms:2000 },
+    { type:'goto', sc:9 }
+  ]},
+
+  // ---------- シーン9: まとめ ----------
+  9: { events: [
+    { type:'fadeOut' },
+    { type:'bg', src:'tanakass01g.gif' },
+    { type:'bgm', key:'bgm_ed.mp3', loop:false },
+    { type:'fadeIn' },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'それでは、両者に結論を言い渡します。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'ノウシさん'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'懸念が生じた時点で、状況を『言葉』にすること。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'現状を隠さず、できる限り『具体的』に共有すること。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'アサヒさん'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'曖昧な表現を、自分の都合よく解釈して受け取らないこと。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'進捗の中身を、数字や事実で都度確認すること。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'同じ言葉でも、立場が違えば受け取り方は変わります。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'だからこそ、認識のズレを一つずつ埋めていく努力が不可欠です。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'お互いの背景を想像し、よりよい信頼関係を築いていきなさい。'}] },
+    { type:'dlg', sp:'タナカセンセイ', seg:[{text:'……では、本日はこれにて閉廷！'}] },
+    { type:'ending' }
+  ]}
+};
+
+
+// =====================================================
+//  特別アニメーション
+// =====================================================
+// GIFを必ず先頭フレームから再生させるヘルパー
+function resetAndPlayGIF(imgEl, src, onReady) {
+  // srcを空にしてチィートシートを強制リセット
+  imgEl.removeAttribute('src');
+  imgEl.style.display = 'none';
+  
+  // 次のフレームで再設定（ブラウザのレンダリングサイクルを前に浮かす）
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      imgEl.onload = () => { onReady(); };
+      imgEl.onerror = () => { onReady(); }; // 失敗しても処理続行
+      imgEl.src = src;
+      imgEl.style.display = 'block';
+    });
+  });
+}
+
+function doRockAnim(gif, se, still) {
+  return new Promise(r => {
+    stopBGM();
+    // GIF再生中は bg-image を非表示（rock.gif の透過部分から rock2.webp が透けないように）
+    $bg.style.display = 'none';
+
+    // GIFをリセットした後、ロード完了を待ってから再生開始
+    resetAndPlayGIF($bgAnim, ASSET + gif, () => {
+      // GIFロード完了後にSEを鳴らす
+      playSE(se, 1);
+
+      setTimeout(() => {
+        // GIF終了 → $bgAnim を隠してから rock2.webp を表示
+        $bgAnim.style.display = 'none';
+        setBG(still); // ここで初めて rock2.webp を表示
+        r();
+      }, 4000);
+    });
+  });
+}
+
+function doBrokenAnim(gif, se) {
+  return new Promise(r => {
+    stopBGM();
+    // 前回のonloadハンドラ（doRockAnimのse_rock再生など）を消去
+    $bgAnim.onload = null;
+    $bgAnim.onerror = null;
+    // rock2.webp がbroken.gifの透過部分から透けて見えるのを防ぐ
+    $bg.style.display = 'none';
+    // GIFをセットして即表示
+    $bgAnim.src = ASSET + gif;
+    $bgAnim.style.display = 'block';
+
+    // 300ms 後にSE再生（初フレーム分だけ遅らせる）
+    setTimeout(() => { playSE(se, 1); }, 300);
+
+    // 表示開始から4500ms後に終了
+    setTimeout(() => {
+      $bgAnim.style.display = 'none';
+      r();
+    }, 4500);
+  });
+}
+
+// =====================================================
+//  イベント処理エンジン
+// =====================================================
+async function runEvt(sc, idx){
+  const s = scenes[sc];
+  if(!s || idx >= s.events.length) return;
+  const e = s.events[idx];
+  evtIdx = idx;
+
+  switch(e.type){
+    case 'bg':
+      setBG(e.src);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'bgm':
+      playBGM(e.key, e.loop);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'dlg': {
+      showDlg();
+      if(e.sp){
+        $spkName.textContent = e.sp;
+        adjName(e.sp);
+      } else {
+        $spkName.textContent = '';
+      }
+      const segs = e.seg.map(s => ({text:s.text, color:s.color||'#fff'}));
+      typeText(segs, !!e.shake);
+      break;
+    }
+
+    case 'fadeOut':
+      await showFade();
+      runEvt(sc, idx+1);
+      break;
+
+    case 'fadeIn':
+      await hideFade();
+      runEvt(sc, idx+1);
+      break;
+
+    case 'fadeBGM':
+      await fadeOutBGM(1500);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'hideDlg':
+      hideDlg();
+      runEvt(sc, idx+1);
+      break;
+
+    case 'center':
+      await typeCenterText(e.text);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'goto':
+      goScene(e.sc);
+      break;
+
+    case 'oneChoice':
+      showChoices([{label:e.label}], ()=>{
+        hideChoices();
+        goScene(e.goto);
+      });
+      break;
+
+    case 'think':
+      startThink(e.opts, e.next, e.brokenGif, e.brokenSe);
+      break;
+
+    case 'rockAnim':
+      await doRockAnim(e.gif, e.se, e.still);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'cutin':
+      await doCutin(e.img, e.se, e.delay, e.dur);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'ending':
+      hideDlg();
+      await fadeOutBGM(2000);
+      await showFade();
+      $end.style.display='block';
+      break;
+
+    case 'se':
+      playSE(e.key);
+      runEvt(sc, idx+1);
+      break;
+
+    case 'wait':
+      setTimeout(()=>runEvt(sc,idx+1), e.ms||1000);
+      break;
+
+    default:
+      runEvt(sc, idx+1);
+      break;
+  }
+}
+
+// =====================================================
+//  思考整理パート
+// =====================================================
+function startThink(opts, nextSc, brokenGif, brokenSe){
+  thinkState = {
+    opts: opts.map(o=>({...o, done:false})),
+    next: nextSc,
+    brokenGif: brokenGif || null,
+    brokenSe: brokenSe || null
+  };
+  showThinkChoices();
+}
+
+function showThinkChoices(){
+  hideDlg();
+  inThinkDlg = false;
+  thinkDlgCb = null;
+
+  const rem = thinkState.opts.filter(o=>!o.done);
+  if(rem.length===0){
+    hideChoices();
+    // 全選択肢消化→broken演出があれば再生
+    if(thinkState.brokenGif){
+      doBrokenAnim(thinkState.brokenGif, thinkState.brokenSe).then(() => {
+        const nx = thinkState.next;
+        thinkState=null;
+        goScene(nx);
+      });
+    } else {
+      const nx = thinkState.next;
+      thinkState=null;
+      goScene(nx);
+    }
+    return;
+  }
+
+  showChoices(
+    rem.map(o=>({label:o.label})),
+    (ci)=>{
+      hideChoices();
+      const sel = rem[ci];
+      thinkState.opts.find(o=>o.label===sel.label).done = true;
+      playThinkDlgs(sel.dlgs, 0);
+    }
+  );
+}
+
+function playThinkDlgs(dlgs, idx){
+  if(idx >= dlgs.length){
+    // 全セリフ読了→選択肢に戻る
+    showThinkChoices();
+    return;
+  }
+  inThinkDlg = true;
+  const d = dlgs[idx];
+  showDlg();
+  $spkName.textContent = d.sp;
+  adjName(d.sp);
+  const segs = d.seg.map(s=>({text:s.text, color:s.color||'#fff'}));
+  typeText(segs, !!d.shake);
+
+  thinkDlgCb = ()=>{ playThinkDlgs(dlgs, idx+1); };
+}
+
+// =====================================================
+//  シーン遷移
+// =====================================================
+function goScene(sc){
+  curScene = sc;
+  evtIdx = 0;
+  textState = 'idle';
+  inThinkDlg = false;
+  thinkDlgCb = null;
+  centerCb = null;
+  clearType();
+
+  $boot.style.display='none';
+  $op.style.display='none';
+  $end.style.display='none';
+
+  if(sc===0){
+    $boot.style.display='flex';
+    hideDlg(); hideChoices();
+  } else if(sc===1){
+    $op.style.display='flex';
+    $fade.classList.remove('active');
+    hideDlg(); hideChoices();
+    playBGM('bgm_op.mp3', true);
+  } else {
+    runEvt(sc, 0);
+  }
+}
+
+// =====================================================
+//  メインクリックハンドラ（game-container全体）
+// =====================================================
+$gc.addEventListener('click', e => {
+  // 中央テキスト表示中
+  if(centerCb){
+    centerCb();
+    return;
+  }
+
+  // 思考整理中のセリフ
+  if(inThinkDlg){
+    if(textState==='typing'){
+      skipType();
+      return;
+    }
+    if(textState==='done'){
+      playChoiceSE();
+      textState='idle';
+      $marker.style.display='none';
+      $dlgText.classList.remove('shake');
+      const cb = thinkDlgCb;
+      thinkDlgCb = null;
+      if(cb) cb();
+      return;
+    }
+    return;
+  }
+
+  // 通常セリフ進行
+  if(textState==='typing'){
+    skipType();
+    return;
+  }
+  if(textState==='done'){
+    playChoiceSE();
+    textState='idle';
+    $marker.style.display='none';
+    $dlgText.classList.remove('shake');
+    runEvt(curScene, evtIdx+1);
+    return;
+  }
+});
+
+// シーン0クリック
+$boot.addEventListener('click', e => {
+  e.stopPropagation();
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume();
+  }catch(e){}
+  goScene(1);
+});
+
+// はじめるボタン
+el('start-btn').addEventListener('click', e => {
+  e.stopPropagation();
+  playChoiceSE();
+  setTimeout(() => goScene(2), 200);
+});
+
+// エンディング
+$end.addEventListener('click', e => {
+  e.stopPropagation();
+  $end.style.display='none';
+  $fade.classList.remove('active');
+  stopBGM();
+  goScene(1);
+});
+
+// =====================================================
+//  初期化
+// =====================================================
+addEventListener('resize', resize);
+resize();
+
+preload().then(()=>{
+  el('loading-screen').style.display='none';
+  goScene(0);   // シーン0（起動待機）から開始
+});
+</script>
+</body>
+</html>
